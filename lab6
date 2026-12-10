@@ -1,0 +1,270 @@
+//source.cpp:
+#include "header.h"
+
+int main() {
+#ifdef _WIN32
+    SetConsoleCP(65001);
+    SetConsoleOutputCP(65001);
+#endif
+    runMenu();
+    return 0;
+}
+//header.h:
+#pragma once
+#ifdef _WIN32
+#include <windows.h>
+#endif
+#include <string>
+#include <iostream>
+using namespace std;
+
+enum TestType { GRAMMAR, LISTENING, READING, WRITING, SPEAKING };
+
+// ---------- Базовый класс: результат тестирования по иностранному языку ----------
+class Test {
+public:
+    string student, language;
+    int score; // 0..100
+
+    Test(string s = "Unknown", string l = "English", int sc = 0)
+        : student(s), language(l), score(sc) {
+    }
+    virtual ~Test() {}
+
+    virtual string name() const = 0;
+    virtual Test* clone() const = 0;   // полиморфное копирование
+
+    void print(ostream& o) const;
+    void edit();
+};
+
+// ---------- Фабричный конструктор: реестр функций-создателей ----------
+typedef Test* (*TestCreator)();
+void registerTest(TestCreator c);   // добавить тип в реестр (id = номер по порядку)
+Test* makeRegistered(int id);       // создать объект по id из реестра
+
+// ---------- Классы тестов ----------
+class GrammarTest : public Test {
+public:
+    using Test::Test;
+    string name() const override { return "Grammar"; }
+    Test* clone() const override { return new GrammarTest(*this); }
+};
+
+class ListeningTest : public Test {
+public:
+    using Test::Test;
+    string name() const override { return "Listening"; }
+    Test* clone() const override { return new ListeningTest(*this); }
+};
+
+class ReadingTest : public Test {
+public:
+    using Test::Test;
+    string name() const override { return "Reading"; }
+    Test* clone() const override { return new ReadingTest(*this); }
+    static Test* make() { return new ReadingTest; }
+    static void Register() { registerTest(ReadingTest::make); }
+};
+
+class WritingTest : public Test {
+public:
+    using Test::Test;
+    string name() const override { return "Writing"; }
+    Test* clone() const override { return new WritingTest(*this); }
+};
+
+class SpeakingTest : public Test {
+public:
+    using Test::Test;
+    string name() const override { return "Speaking"; }
+    Test* clone() const override { return new SpeakingTest(*this); }
+};
+
+// ---------- 1. Фабричный метод: тип задаётся идентификатором ----------
+Test* makeTest(TestType type);
+
+// ---------- 2. Фабричный метод с аргументами: параметры в объекте-спецификации ----------
+struct TestSpec {
+    TestType type;
+    string student, language;
+    int score;
+};
+Test* makeTest(const TestSpec& spec);
+
+// ---------- 4. Полиморфная фабрика: экзамен сам решает, какой тест создать ----------
+class Exam {
+public:
+    virtual ~Exam() {}
+    virtual Test* createTest() const = 0;
+};
+
+class WritingExam : public Exam {
+public:
+    WritingTest* createTest() const override { return new WritingTest; } // ковариантный тип
+};
+
+// Главное меню программы
+void runMenu();
+
+//functions.cpp:
+#include "header.h"
+#include <vector>
+#include <fstream>
+#include <sstream>
+
+// ---------- Ввод ----------
+string readLine(const string& prompt) {
+    cout << prompt;
+    string s;
+    getline(cin, s);
+    return s;
+}
+
+int readInt(const string& prompt) {
+    while (true) {
+        stringstream ss(readLine(prompt));
+        int x;
+        if (ss >> x && x >= 0 && x <= 100) return x;
+        cout << "Введите число от 0 до 100.\n";
+    }
+}
+
+// ---------- Методы Test ----------
+void Test::print(ostream& o) const {
+    o << name() << " | " << student << " | " << language << " | " << score;
+}
+
+void Test::edit() {
+    student = readLine("ФИО студента: ");
+    language = readLine("Язык: ");
+    score = readInt("Балл (0-100): ");
+}
+
+// ---------- 1. Фабричный метод ----------
+Test* makeTest(TestType type) {
+    switch (type) {
+    case GRAMMAR:   return new GrammarTest;
+    case LISTENING: return new ListeningTest;
+    case READING:   return new ReadingTest;
+    case WRITING:   return new WritingTest;
+    case SPEAKING:  return new SpeakingTest;
+    }
+    return nullptr;
+}
+
+// ---------- 2. Фабричный метод с аргументами ----------
+Test* makeTest(const TestSpec& spec) {
+    switch (spec.type) {
+    case GRAMMAR:   return new GrammarTest(spec.student, spec.language, spec.score);
+    case LISTENING: return new ListeningTest(spec.student, spec.language, spec.score);
+    case READING:   return new ReadingTest(spec.student, spec.language, spec.score);
+    case WRITING:   return new WritingTest(spec.student, spec.language, spec.score);
+    case SPEAKING:  return new SpeakingTest(spec.student, spec.language, spec.score);
+    }
+    return nullptr;
+}
+
+// ---------- 3. Фабричный конструктор (реестр типов) ----------
+static vector<TestCreator> registry;
+
+void registerTest(TestCreator c) { registry.push_back(c); }
+
+Test* makeRegistered(int id) {
+    if (id < 0 || id >= (int)registry.size()) return nullptr;
+    return registry[id]();
+}
+
+// ---------- Операции над списком ----------
+static void addTest(vector<Test*>& tests) {
+    cout << "1 - Grammar   (фабричный метод)\n"
+        "2 - Listening (фабричный метод с аргументами)\n"
+        "3 - Reading   (фабричный конструктор)\n"
+        "4 - Writing   (полиморфная фабрика)\n"
+        "5 - Speaking  (полиморфное копирование)\n";
+    int ch = readInt("Тип: ");
+    Test* t = nullptr;
+
+    if (ch == 1) {
+        t = makeTest(GRAMMAR);
+        t->edit();
+    }
+    else if (ch == 2) {
+        TestSpec spec;
+        spec.type = LISTENING;
+        spec.student = readLine("ФИО студента: ");
+        spec.language = readLine("Язык: ");
+        spec.score = readInt("Балл (0-100): ");
+        t = makeTest(spec);
+    }
+    else if (ch == 3) {
+        t = makeRegistered(0); // Reading зарегистрирован под номером 0
+        t->edit();
+    }
+    else if (ch == 4) {
+        Exam* exam = new WritingExam;
+        t = exam->createTest();
+        delete exam;
+        t->edit();
+    }
+    else if (ch == 5) {
+        SpeakingTest proto("Образец", "English", 0);
+        t = proto.clone();
+        t->edit();
+    }
+    else {
+        cout << "Неверный тип.\n";
+        return;
+    }
+    tests.push_back(t);
+}
+
+static void showAll(const vector<Test*>& tests, ostream& o) {
+    if (tests.empty()) o << "Список пуст.\n";
+    for (size_t i = 0; i < tests.size(); ++i) {
+        o << i + 1 << ") ";
+        tests[i]->print(o);
+        o << "\n";
+    }
+}
+
+static void removeTest(vector<Test*>& tests) {
+    int n = readInt("Номер для удаления: ");
+    if (n < 1 || n >(int)tests.size()) { cout << "Нет такого номера.\n"; return; }
+    delete tests[n - 1];
+    tests.erase(tests.begin() + n - 1);
+    cout << "Удалено.\n";
+}
+
+static void editTest(vector<Test*>& tests) {
+    int n = readInt("Номер для редактирования: ");
+    if (n < 1 || n >(int)tests.size()) { cout << "Нет такого номера.\n"; return; }
+    tests[n - 1]->edit();
+}
+
+static void saveAll(const vector<Test*>& tests) {
+    ofstream f("results.txt");
+    showAll(tests, f);
+    cout << "Сохранено в results.txt\n";
+}
+
+// ---------- Меню ----------
+void runMenu() {
+    ReadingTest::Register();
+    vector<Test*> tests;
+    int ch;
+    do {
+        cout << "\n=== Учет результатов тестирования по иностранным языкам ===\n"
+            "1 - Добавить\n2 - Удалить\n3 - Редактировать\n"
+            "4 - Показать\n5 - Сохранить в файл\n0 - Выход\n";
+        ch = readInt("Выбор: ");
+        switch (ch) {
+        case 1: addTest(tests); break;
+        case 2: removeTest(tests); break;
+        case 3: editTest(tests); break;
+        case 4: showAll(tests, cout); break;
+        case 5: saveAll(tests); break;
+        }
+    } while (ch != 0);
+    for (Test* t : tests) delete t;
+}
