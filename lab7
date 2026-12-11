@@ -1,0 +1,86 @@
+//Runner:
+import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.Scanner;
+ 
+public class Runner {
+    public static void main(String[] args) {
+        Scanner scan = new Scanner(System.in);
+        ArrayList<PersonInfo> people = new ArrayList<>();
+ 
+        // enter people
+        String answer;
+        do {
+            System.out.print("Enter surname: ");
+            String surname = scan.nextLine();
+            System.out.print("Enter birth date (dd.mm.yyyy): ");
+            String date = scan.nextLine();
+            try {
+                people.add(new PersonInfo(surname, date));
+            } catch (Exception e) {
+                System.out.println("Wrong date format!");
+            }
+            System.out.print("Add another person? (y/n): ");
+            answer = scan.nextLine();
+        } while (answer.equalsIgnoreCase("y"));
+ 
+        // search by month
+        try (PrintWriter file = new PrintWriter("result.txt", "UTF-8")) {
+            do {
+                System.out.print("Enter month number (1-12): ");
+                int month = Integer.parseInt(scan.nextLine());
+                boolean found = false;
+                file.println("Month: " + month);
+                for (PersonInfo p : people) {
+                    if (p.getMonth() == month) {
+                        System.out.println(p);
+                        file.println(p);
+                        found = true;
+                    }
+                }
+                if (!found) {
+                    System.out.println("Nobody was born in this month.");
+                    file.println("Nobody was born in this month.");
+                }
+                System.out.print("Search again? (y/n): ");
+                answer = scan.nextLine();
+            } while (answer.equalsIgnoreCase("y"));
+        } catch (Exception e) {
+            System.out.println("Error: " + e);
+        }
+        scan.close();
+    }
+}
+
+//PersonInfo:
+class PersonInfo {
+    private String surname;
+    private String zodiacSign;
+    private String day; // birth date in format dd.mm.yyyy
+
+    private static final String[] SIGNS = {"Capricorn", "Aquarius", "Pisces", "Aries", "Taurus", "Gemini",
+            "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius"};
+    // day of month when the new sign starts
+    private static final int[] CUT = {20, 19, 21, 20, 21, 21, 23, 23, 23, 23, 23, 22};
+
+    public PersonInfo(String surname, String day) {
+        this.surname = surname;
+        this.day = day;
+        this.zodiacSign = findZodiacSign();
+    }
+
+    public int getMonth() {
+        return Integer.parseInt(day.split("\\.")[1]);
+    }
+
+    private String findZodiacSign() {
+        int d = Integer.parseInt(day.split("\\.")[0]);
+        int m = getMonth();
+        return d >= CUT[m - 1] ? SIGNS[m % 12] : SIGNS[m - 1];
+    }
+
+    @Override
+    public String toString() {
+        return surname + ", birth date: " + day + ", zodiac sign: " + zodiacSign;
+    }
+}
