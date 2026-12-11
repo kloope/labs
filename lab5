@@ -1,16 +1,17 @@
 //source.cpp:
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include "Header.h"
-#include <cstdlib>
 
 int readInt(const string& prompt);
 
 int main() {
-    SetConsoleCP(1251);          
+#ifdef _WIN32
+    SetConsoleCP(1251);
     SetConsoleOutputCP(1251);
-
-    system("chcp 1251");
-    system("cls");
+#endif
     int ch;
     do {
         cout << "\n=== Учет результатов тестирования по иностранным языкам ===\n"
@@ -23,7 +24,6 @@ int main() {
     return 0;
 }
 
-//functions.cpp:
 #include "Header.h"
 #include <queue>
 #include <stack>
@@ -31,7 +31,6 @@ int main() {
 #include <fstream>
 #include <sstream>
 #include <algorithm>
-#include <cstdlib>
 
 // ---------- Ввод ----------
 string readLine(const string& prompt) {
@@ -43,17 +42,17 @@ string readLine(const string& prompt) {
 
 int readInt(const string& prompt) {
     while (true) {
-        string s = readLine(prompt);
-        stringstream ss(s);
+        stringstream ss(readLine(prompt));
         int x;
         if (ss >> x && x >= 0 && x <= 100) return x;
         cout << "Введите число от 0 до 100.\n";
     }
 }
 
-// ---------- Методы классов ----------
+// ---------- Методы класса Test ----------
 void Test::print(ostream& o) const {
-    o << type() << " | " << student << " | " << language << " | " << score;
+    o << student << " | " << language << " | " << score
+        << " | " << (passed() ? "сдан" : "не сдан");
 }
 
 void Test::edit() {
@@ -62,85 +61,28 @@ void Test::edit() {
     score = readInt("Балл (0-100): ");
 }
 
-ReadingTest::ReadingTest(const string& line) : Test("", "", 0) {
-    stringstream ss(line);
-    string sc;
-    getline(ss, student, ';');
-    getline(ss, language, ';');
-    getline(ss, sc);
-    score = atoi(sc.c_str());
-}
-
-// ---------- Создание объектов (5 паттернов) ----------
-Test* createTest() {
-    cout << "Тип теста:\n"
-        "1 - Grammar   (фабричный метод)\n"
-        "2 - Listening (фабричный метод с аргументами)\n"
-        "3 - Reading   (фабричный конструктор)\n"
-        "4 - Writing   (полиморфная фабрика)\n"
-        "5 - Speaking  (полиморфное копирование)\n";
-    int type = readInt("Выбор: ");
-    Test* t = nullptr;
-    string s, l;
-    int sc;
-    switch (type) {
-    case 1:
-        t = GrammarTest::create();
-        t->edit();
-        break;
-    case 2:
-        s = readLine("ФИО студента: ");
-        l = readLine("Язык: ");
-        sc = readInt("Балл (0-100): ");
-        t = ListeningTest::create(s, l, sc);
-        break;
-    case 3:
-        t = new ReadingTest(readLine("Строка ФИО;язык;балл : "));
-        break;
-    case 4: {
-        s = readLine("ФИО студента: ");
-        l = readLine("Язык: ");
-        sc = readInt("Балл (0-100): ");
-        TestFactory* f = new WritingFactory;
-        t = f->create(s, l, sc);
-        delete f;
-        break;
-    }
-    case 5: {
-        SpeakingTest proto("Образец", "English", 0);
-        t = proto.clone();
-        t->edit();
-        break;
-    }
-    default:
-        cout << "Неверный тип.\n";
-    }
+Test inputTest() {
+    Test t;
+    t.edit();
     return t;
 }
 
-// ---------- Работа с адаптерами (у них нет итераторов, поэтому
-// ---------- содержимое выгружается в vector и загружается обратно) ----------
+// ---------- Контейнеры ----------
+// priority_queue: наверху элемент с наибольшим баллом
 struct ByScore {
-    bool operator()(Test* a, Test* b) const { return a->score < b->score; }
+    bool operator()(const Test& a, const Test& b) const { return a.score < b.score; }
 };
-typedef priority_queue<Test*, vector<Test*>, ByScore> PQ;
+typedef priority_queue<Test, vector<Test>, ByScore> PQ;
 
-Test* peek(queue<Test*>& c) { return c.front(); }
-Test* peek(stack<Test*>& c) { return c.top(); }
-Test* peek(PQ& c) { return c.top(); }
-
-template<class C>
-void refill(C& c, const vector<Test*>& v) {
-    for (Test* t : v) c.push(t);
-}
-// для стека кладём в обратном порядке, чтобы порядок сохранился
-void refill(stack<Test*>& c, const vector<Test*>& v) {
-    for (int i = (int)v.size() - 1; i >= 0; --i) c.push(v[i]);
-}
+// У адаптеров нет итераторов, поэтому содержимое выгружается в vector
+// и загружается обратно. Берём верхний элемент:
+Test peek(queue<Test>& c) { return c.front(); }
+Test peek(stack<Test>& c) { return c.top(); }
+Test peek(PQ& c) { return c.top(); }
 
 template<class C>
-vector<Test*> drain(C& c) {
-    vector<Test*> v;
+vector<Test> drain(C& c) {
+    vector<Test> v;
     while (!c.empty()) {
         v.push_back(peek(c));
         c.pop();
@@ -149,11 +91,20 @@ vector<Test*> drain(C& c) {
 }
 
 template<class C>
+void refill(C& c, const vector<Test>& v) {
+    for (const Test& t : v) c.push(t);
+}
+// для стека кладём в обратном порядке, чтобы порядок сохранился
+void refill(stack<Test>& c, const vector<Test>& v) {
+    for (int i = (int)v.size() - 1; i >= 0; --i) c.push(v[i]);
+}
+
+template<class C>
 void showAll(C& c, ostream& o) {
-    vector<Test*> v = drain(c);
+    vector<Test> v = drain(c);
     if (v.empty()) o << "Контейнер пуст.\n";
-    for (Test* t : v) {
-        t->print(o);
+    for (const Test& t : v) {
+        t.print(o);
         o << "\n";
     }
     refill(c, v);
@@ -169,11 +120,10 @@ void saveAll(C& c) {
 template<class C>
 void removeByName(C& c) {
     string name = readLine("ФИО для удаления: ");
-    vector<Test*> v = drain(c);
+    vector<Test> v = drain(c);
     bool done = false;
     for (size_t i = 0; i < v.size(); ++i)
-        if (v[i]->student == name) {
-            delete v[i];
+        if (v[i].student == name) {
             v.erase(v.begin() + i);
             done = true;
             break;
@@ -185,11 +135,11 @@ void removeByName(C& c) {
 template<class C>
 void editByName(C& c) {
     string name = readLine("ФИО для редактирования: ");
-    vector<Test*> v = drain(c);
+    vector<Test> v = drain(c);
     bool done = false;
-    for (Test* t : v)
-        if (t->student == name) {
-            t->edit();
+    for (Test& t : v)
+        if (t.student == name) {
+            t.edit();
             done = true;
             break;
         }
@@ -200,11 +150,11 @@ void editByName(C& c) {
 template<class C>
 void findByName(C& c) {
     string name = readLine("ФИО для поиска: ");
-    vector<Test*> v = drain(c);
+    vector<Test> v = drain(c);
     bool found = false;
-    for (Test* t : v)
-        if (t->student == name) {
-            t->print(cout);
+    for (const Test& t : v)
+        if (t.student == name) {
+            t.print(cout);
             cout << "\n";
             found = true;
         }
@@ -213,17 +163,26 @@ void findByName(C& c) {
 }
 
 template<class C>
-void sortAll(C& c) {
-    vector<Test*> v = drain(c);
-    stable_sort(v.begin(), v.end(), [](Test* a, Test* b) { return a->score < b->score; });
-    refill(c, v); // в priority_queue порядок всегда определяется баллом
-    cout << "Отсортировано по баллу.\n";
+void filterByScore(C& c) {
+    int min = readInt("Минимальный балл: ");
+    vector<Test> v = drain(c);
+    bool found = false;
+    for (const Test& t : v)
+        if (t.score >= min) {
+            t.print(cout);
+            cout << "\n";
+            found = true;
+        }
+    refill(c, v);
+    if (!found) cout << "Ничего не найдено.\n";
 }
 
 template<class C>
-void freeAll(C& c) {
-    vector<Test*> v = drain(c);
-    for (Test* t : v) delete t;
+void sortAll(C& c) {
+    vector<Test> v = drain(c);
+    stable_sort(v.begin(), v.end(), [](const Test& a, const Test& b) { return a.score < b.score; });
+    refill(c, v); // в priority_queue порядок всегда определяется баллом
+    cout << "Отсортировано по баллу.\n";
 }
 
 template<class C>
@@ -233,107 +192,47 @@ void run(const string& title) {
     do {
         cout << "\n=== " << title << " ===\n"
             "1 - Добавить\n2 - Удалить\n3 - Редактировать\n4 - Показать\n"
-            "5 - Сохранить в файл\n6 - Поиск\n7 - Сортировка\n0 - Назад\n";
+            "5 - Сохранить в файл\n6 - Поиск по ФИО\n7 - Фильтр по баллу\n"
+            "8 - Сортировка\n0 - Назад\n";
         ch = readInt("Выбор: ");
         switch (ch) {
-        case 1: { Test* t = createTest(); if (t) c.push(t); break; }
+        case 1: c.push(inputTest()); break;
         case 2: removeByName(c); break;
         case 3: editByName(c); break;
         case 4: showAll(c, cout); break;
         case 5: saveAll(c); break;
         case 6: findByName(c); break;
-        case 7: sortAll(c); break;
+        case 7: filterByScore(c); break;
+        case 8: sortAll(c); break;
         }
     } while (ch != 0);
-    freeAll(c);
 }
 
-void runQueue() { run<queue<Test*>>("Очередь (queue)"); }
-void runStack() { run<stack<Test*>>("Стек (stack)"); }
+void runQueue() { run<queue<Test>>("Очередь (queue)"); }
+void runStack() { run<stack<Test>>("Стек (stack)"); }
 void runPriorityQueue() { run<PQ>("Очередь с приоритетом (priority_queue)"); }
+
 
 //Header.cpp:
 
 #pragma once
-#pragma once
 #include <string>
 #include <iostream>
-#include <Windows.h>
-
 using namespace std;
 
-// ---------- Базовый класс: результат тестирования по иностранному языку ----------
+// Результат тестирования по иностранному языку
 class Test {
 public:
     string student, language;
     int score; // 0..100
 
-    Test(string s, string l, int sc) : student(s), language(l), score(sc) {}
-    virtual ~Test() {}
+    Test(string s = "Unknown", string l = "English", int sc = 0)
+        : student(s), language(l), score(sc) {
+    }
 
-    virtual string type() const = 0;
-    virtual Test* clone() const = 0;   // полиморфное копирование
-
+    bool passed() const { return score >= 60; }   // функционал предметной области
     void print(ostream& o) const;
     void edit();
-};
-
-// 1. Фабричный метод: static create() без аргументов
-class GrammarTest : public Test {
-public:
-    using Test::Test;
-    string type() const override { return "Grammar"; }
-    Test* clone() const override { return new GrammarTest(*this); }
-    static Test* create() { return new GrammarTest("Unknown", "English", 0); }
-};
-
-// 2. Фабричный метод с аргументами
-class ListeningTest : public Test {
-public:
-    using Test::Test;
-    string type() const override { return "Listening"; }
-    Test* clone() const override { return new ListeningTest(*this); }
-    static Test* create(const string& s, const string& l, int sc) {
-        return new ListeningTest(s, l, sc);
-    }
-};
-
-// 3. Фабричный конструктор: объект строится из строки "ФИО;язык;балл"
-class ReadingTest : public Test {
-public:
-    ReadingTest(const string& line);
-    string type() const override { return "Reading"; }
-    Test* clone() const override { return new ReadingTest(*this); }
-};
-
-// 4. Полиморфная фабрика: иерархия фабрик с виртуальным create()
-class WritingTest : public Test {
-public:
-    using Test::Test;
-    string type() const override { return "Writing"; }
-    Test* clone() const override { return new WritingTest(*this); }
-};
-
-class TestFactory {
-public:
-    virtual ~TestFactory() {}
-    virtual Test* create(const string& s, const string& l, int sc) = 0;
-};
-
-class WritingFactory : public TestFactory {
-public:
-    Test* create(const string& s, const string& l, int sc) override {
-        return new WritingTest(s, l, sc);
-    }
-};
-
-
-// 5. Полиморфное копирование: объект получается через clone() прототипа
-class SpeakingTest : public Test {
-public:
-    using Test::Test;   
-    string type() const override { return "Speaking"; }
-    Test* clone() const override { return new SpeakingTest(*this); }
 };
 
 // Меню работы с контейнерами-адаптерами
