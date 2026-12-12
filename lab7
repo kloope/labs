@@ -58,25 +58,18 @@ class PersonInfo {
     private String zodiacSign;
     private String day; // birth date in format dd.mm.yyyy
 
+    // one sign per month
     private static final String[] SIGNS = {"Capricorn", "Aquarius", "Pisces", "Aries", "Taurus", "Gemini",
             "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius"};
-    // day of month when the new sign starts
-    private static final int[] CUT = {20, 19, 21, 20, 21, 21, 23, 23, 23, 23, 23, 22};
 
     public PersonInfo(String surname, String day) {
         this.surname = surname;
         this.day = day;
-        this.zodiacSign = findZodiacSign();
+        this.zodiacSign = SIGNS[getMonth() - 1];
     }
 
     public int getMonth() {
         return Integer.parseInt(day.split("\\.")[1]);
-    }
-
-    private String findZodiacSign() {
-        int d = Integer.parseInt(day.split("\\.")[0]);
-        int m = getMonth();
-        return d >= CUT[m - 1] ? SIGNS[m % 12] : SIGNS[m - 1];
     }
 
     @Override
